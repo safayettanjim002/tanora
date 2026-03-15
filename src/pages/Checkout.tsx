@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useCart } from '../context/CartContext'
+import { apiService } from '../services/api'
 
 type CheckoutForm = {
   name: string
@@ -83,26 +84,31 @@ export default function Checkout() {
     setError(null)
   }
 
-  const handlePlaceOrder = () => {
-    clear()
-    const order = {
-      id: Date.now().toString(),
-      date: new Date().toISOString(),
-      items: items.map(item => ({
-        product: item.product,
-        variant: item.variant,
-        quantity: item.quantity,
-      })),
-      subtotal,
-      shippingCost,
-      total,
-      shipping: form,
-      payment: form.payment,
+  const handlePlaceOrder = async () => {
+    try {
+      setError(null)
+
+      // Prepare order data for API
+      const orderData = {
+        items: items.map(item => ({
+          product_id: item.product.id,
+          quantity: item.quantity,
+          price: parseFloat(item.product.price.replace(/[^0-9.]/g, ''))
+        })),
+        total_amount: total,
+        shipping_address: `${form.name}\n${form.address}\n${form.city}, ${form.country}\n${form.email}`
+      }
+
+      // Create order via API
+      await apiService.createOrder(orderData)
+
+      // Clear cart and show success
+      clear()
+      setOrderPlaced(true)
+    } catch (err) {
+      console.error('Error placing order:', err)
+      setError('Failed to place order. Please try again.')
     }
-    const existingOrders = JSON.parse(localStorage.getItem('orders') || '[]')
-    existingOrders.push(order)
-    localStorage.setItem('orders', JSON.stringify(existingOrders))
-    setOrderPlaced(true)
   }
 
   if (!items.length && !orderPlaced) {

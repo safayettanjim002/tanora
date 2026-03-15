@@ -1,52 +1,150 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useCart } from '../context/CartContext'
-import { products } from '../data/products'
+import { useToast } from '../context/ToastContext'
+import { useWishlist } from '../context/WishlistContext'
+import { apiService } from '../services/api'
+import { ProductSkeleton } from '../components/Skeletons'
 
-const allCategories = ['All', ...new Set(products.map((p) => p.category))]
+interface Product {
+  id: string
+  name: string
+  price: number
+  description: string
+  category: string
+  image_url: string
+  stock_quantity: number
+}
+
+const allCategories = ['All', 'Campus Essentials', 'Formal Wear for Men', 'Formal Wear for Women']
 
 export default function Shop() {
   const { addItem } = useCart()
+  const { addToast } = useToast()
+  const { addToWishlist, removeFromWishlist, isInWishlist } = useWishlist()
   const [selectedCategory, setSelectedCategory] = useState('All')
-  const [selectedVariants, setSelectedVariants] = useState<Record<string, { size: string; color: string }>>({})
+  const [searchTerm, setSearchTerm] = useState('')
+  const [products, setProducts] = useState<Product[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const handleAddToCart = (product: Product) => {
+    const cartProduct = {
+      id: product.id,
+      name: product.name,
+      price: product.price.toString(),
+      description: product.description,
+      category: product.category,
+      images: [product.image_url],
+      variants: [{ size: 'M', color: 'Default' }]
+    }
+
+    const variant = { size: 'M', color: 'Default' }
+    addItem(cartProduct, variant)
+    addToast('Product added to cart!', 'success')
+  }
+
+  useEffect(() => {
+    const fetchProducts = async () => {
+      try {
+        setLoading(true)
+        const response = await apiService.getProducts()
+        setProducts(response.products)
+      } catch (err) {
+        setError('Failed to load products')
+        console.error('Error fetching products:', err)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchProducts()
+  }, [])
 
   const filtered = useMemo(
-    () =>
-      selectedCategory === 'All'
-        ? products
-        : products.filter((product) => product.category === selectedCategory),
-    [selectedCategory],
+    () => {
+      let filteredProducts = products
+
+      // Filter by category
+      if (selectedCategory !== 'All') {
+        filteredProducts = filteredProducts.filter((product) => product.category === selectedCategory)
+      }
+
+      // Filter by search term
+      if (searchTerm.trim()) {
+        const term = searchTerm.toLowerCase()
+        filteredProducts = filteredProducts.filter((product) =>
+          product.name.toLowerCase().includes(term) ||
+          product.description.toLowerCase().includes(term) ||
+          product.category.toLowerCase().includes(term)
+        )
+      }
+
+      return filteredProducts
+    },
+    [selectedCategory, searchTerm, products],
   )
 
-  const handleVariantChange = (productId: string, type: 'size' | 'color', value: string) => {
-    setSelectedVariants(prev => ({
-      ...prev,
-      [productId]: {
-        ...prev[productId],
-        [type]: value,
-      },
-    }))
+  const handleWishlistToggle = (product: Product) => {
+    if (isInWishlist(product.id)) {
+      removeFromWishlist(product.id)
+      addToast(`${product.name} removed from wishlist`, 'info')
+    } else {
+      addToWishlist(product)
+      addToast(`${product.name} added to wishlist!`, 'success')
+    }
   }
 
-  const getSelectedVariant = (productId: string) => {
-    const selected = selectedVariants[productId]
-    if (!selected) {
-      // Default to first variant
-      const product = products.find(p => p.id === productId)
-      return product?.variants[0] || { size: '', color: '' }
-    }
-    return selected
+  if (loading) {
+    return (
+      <section className="shop">
+        <div className="container">
+          <header className="shop-header">
+            <h1>Shop Tanora</h1>
+            <p>
+              Browse a selection of campus-ready pieces. Tap any item to see details.
+            </p>
+            <div className="search-container">
+              <input
+                type="text"
+                placeholder="Search products..."
+                className="search-input"
+                disabled
+              />
+            </div>
+            <div className="category-tabs" role="tablist">
+              {allCategories.map((category) => (
+                <button
+                  key={category}
+                  type="button"
+                  role="tab"
+                  className="tab"
+                  disabled
+                >
+                  {category}
+                </button>
+              ))}
+            </div>
+          </header>
+
+          <div className="product-grid">
+            {Array.from({ length: 8 }).map((_, index) => (
+              <ProductSkeleton key={index} />
+            ))}
+          </div>
+        </div>
+      </section>
+    )
   }
 
-  const handleAddToCart = (productId: string) => {
-    const product = products.find(p => p.id === productId)
-    if (!product) return
-
-    const selectedVariant = getSelectedVariant(productId)
-    const variant = product.variants.find(v => v.size === selectedVariant.size && v.color === selectedVariant.color)
-    if (variant) {
-      addItem(product, variant)
-    }
+  if (error) {
+    return (
+      <section className="shop">
+        <div className="container">
+          <div className="error">{error}</div>
+        </div>
+      </section>
+    )
   }
 
   return (
@@ -57,6 +155,17 @@ export default function Shop() {
           <p>
             Browse a selection of campus-ready pieces. Tap any item to see details.
           </p>
+
+          <div className="search-container">
+            <input
+              type="text"
+              placeholder="Search products..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="search-input"
+            />
+          </div>
+
           <div className="category-tabs" role="tablist">
             {allCategories.map((category) => (
               <button
@@ -76,65 +185,40 @@ export default function Shop() {
         </header>
 
         <div className="product-grid">
-          {filtered.map((product) => {
-            const selectedVariant = getSelectedVariant(product.id)
-            const availableSizes = [...new Set(product.variants.map(v => v.size))]
-            const availableColors = [...new Set(product.variants.map(v => v.color))]
+          {filtered.map((product) => (
+            <article key={product.id} className="product-card">
+              <div className="product-thumb" aria-hidden="true">
+                <img src={product.image_url} alt={product.name} />
+                <button
+                  className={`wishlist-btn ${isInWishlist(product.id) ? 'active' : ''}`}
+                  onClick={() => handleWishlistToggle(product)}
+                  aria-label={isInWishlist(product.id) ? 'Remove from wishlist' : 'Add to wishlist'}
+                >
+                  {isInWishlist(product.id) ? '❤️' : '🤍'}
+                </button>
+              </div>
+              <div className="product-info">
+                <h3>{product.name}</h3>
+                <p>{product.description}</p>
 
-            return (
-              <article key={product.id} className="product-card">
-                <div className="product-thumb" aria-hidden="true">
-                  <img src={product.images[0]} alt={product.name} />
-                </div>
-                <div className="product-info">
-                  <h3>{product.name}</h3>
-                  <p>{product.description}</p>
-                  
-                  <div className="variant-selectors">
-                    <div className="variant-group">
-                      <label>Size</label>
-                      <select
-                        value={selectedVariant.size}
-                        onChange={(e) => handleVariantChange(product.id, 'size', e.target.value)}
-                      >
-                        {availableSizes.map(size => (
-                          <option key={size} value={size}>{size}</option>
-                        ))}
-                      </select>
-                    </div>
-                    
-                    <div className="variant-group">
-                      <label>Color</label>
-                      <select
-                        value={selectedVariant.color}
-                        onChange={(e) => handleVariantChange(product.id, 'color', e.target.value)}
-                      >
-                        {availableColors.map(color => (
-                          <option key={color} value={color}>{color}</option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="product-meta">
-                    <span className="price">{product.price}</span>
-                    <div className="product-actions">
-                      <Link className="secondary-button" to={`/shop/${product.id}`}>
-                        View
-                      </Link>
-                      <button
-                        className="primary-button"
-                        type="button"
-                        onClick={() => handleAddToCart(product.id)}
-                      >
-                        Add to Cart
-                      </button>
-                    </div>
+                <div className="product-meta">
+                  <span className="price">৳{product.price}</span>
+                  <div className="product-actions">
+                    <Link className="secondary-button" to={`/shop/${product.id}`}>
+                      View
+                    </Link>
+                    <button
+                      className="primary-button"
+                      type="button"
+                      onClick={() => handleAddToCart(product)}
+                    >
+                      Add to Cart
+                    </button>
                   </div>
                 </div>
-              </article>
-            )
-          })}
+              </div>
+            </article>
+          ))}
         </div>
       </div>
     </section>

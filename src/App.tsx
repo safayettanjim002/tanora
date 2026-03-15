@@ -2,11 +2,19 @@ import { Link, Route, Routes } from 'react-router-dom'
 import heroImg from './assets/hero.png'
 import './App.css'
 import { CartProvider, useCart } from './context/CartContext'
+import { ToastProvider } from './context/ToastContext'
+import { WishlistProvider, useWishlist } from './context/WishlistContext'
+import ErrorBoundary from './components/ErrorBoundary'
 import Shop from './pages/Shop'
 import ProductDetail from './pages/ProductDetail'
 import Cart from './pages/Cart'
 import Checkout from './pages/Checkout'
 import OrderHistory from './pages/OrderHistory'
+import Admin from './pages/Admin'
+import Login from './pages/Login'
+import Register from './pages/Register'
+import Profile from './pages/Profile'
+import Wishlist from './pages/Wishlist'
 
 const collections = [
   {
@@ -69,6 +77,7 @@ const collections = [
 
 function Header() {
   const { totalItems } = useCart()
+  const { wishlist } = useWishlist()
 
   return (
     <header className="site-header">
@@ -82,6 +91,13 @@ function Header() {
         <a href="#story">Story</a>
         <a href="#lifestyle">Lifestyle</a>
         <Link to="/orders">Orders</Link>
+        <Link to="/admin">Admin</Link>
+        <Link to="/profile">Profile</Link>
+        <Link to="/login">Login</Link>
+        <Link to="/register">Register</Link>
+        <Link className="wishlist-link" to="/wishlist">
+          Wishlist{wishlist.length > 0 ? ` (${wishlist.length})` : ''}
+        </Link>
         <Link className="cart-link" to="/cart">
           Cart{totalItems ? ` (${totalItems})` : ''}
         </Link>
@@ -166,17 +182,28 @@ function Home() {
 
 function App() {
   return (
-    <CartProvider>
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/shop" element={<Shop />} />
-        <Route path="/shop/:productId" element={<ProductDetail />} />
-        <Route path="/cart" element={<Cart />} />
-        <Route path="/checkout" element={<Checkout />} />
-        <Route path="/orders" element={<OrderHistory />} />
-        <Route path="*" element={<Home />} />
-      </Routes>
-    </CartProvider>
+    <ErrorBoundary>
+      <ToastProvider>
+        <WishlistProvider>
+          <CartProvider>
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/shop" element={<Shop />} />
+              <Route path="/shop/:productId" element={<ProductDetail />} />
+              <Route path="/cart" element={<Cart />} />
+              <Route path="/checkout" element={<Checkout />} />
+              <Route path="/orders" element={<OrderHistory />} />
+              <Route path="/admin" element={<Admin />} />
+              <Route path="/login" element={<Login />} />
+              <Route path="/register" element={<Register />} />
+              <Route path="/profile" element={<Profile />} />
+              <Route path="/wishlist" element={<Wishlist />} />
+              <Route path="*" element={<Home />} />
+            </Routes>
+          </CartProvider>
+        </WishlistProvider>
+      </ToastProvider>
+    </ErrorBoundary>
   )
 }
 
